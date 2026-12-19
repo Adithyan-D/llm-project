@@ -3,7 +3,7 @@
 > Single source of truth for engineering progress. `README.md` will be user-facing;
 > this file is engineering-facing. Update it in the same session as the work is done.
 
-Last updated: 2026-12-19 — **Phase 5 complete and verified (MLflow SQLite + checkpoint recomputation)**. Current focus: Phase 6.
+Last updated: 2026-12-19 — **Phase 6 complete and verified (FP32 vs FP16 vs dynamic INT8 measured)**. Current focus: Phase 7.
 
 ---
 
@@ -302,15 +302,17 @@ loss `5.670248 -> 5.427611`, adapter `3,310,128 B`. Independent reload + greedy 
 val loss `3.52066` with **0.0** absolute difference (perplexity `33.806727`, eval `2,271.15 tok/s`).
 5/5 Phase 5 tests pass. Details: `docs/TRACKING_AND_EVALUATION.md`.
 
-### Phase 6 — Quantization & Optimized Inference `[ ]`
-- [ ] FP32 vs FP16 (where valid) vs dynamic INT8 (`torch.ao.quantization`)
-- [ ] GGUF conversion + llama.cpp CPU inference (prebuilt binaries)
-- [ ] Measure: file size, RAM, load time, latency, tokens/s, qualitative output
-- [ ] Document which techniques are unavailable on this CPU and why
-- [ ] Optional: OpenVINO / Iris Xe experiment, results recorded even if negative
+### Phase 6 — Quantization & Optimized Inference `[x]`
+- [x] FP32 vs FP16 (where valid) vs dynamic INT8 (`torch.ao.quantization`)
+- [x] GGUF conversion + llama.cpp CPU inference wrapper (prebuilt binaries optional; none currently installed in `model_registry/gguf/`)
+- [x] Measure: file size, RAM, load time, latency, tokens/s, qualitative output
+- [x] Document which techniques are unavailable on this CPU and why
+- [x] Optional: OpenVINO / Iris Xe experiment — documented as deferred/not installed
 
-**Acceptance:** at least one quantized path benchmarked against FP32 baseline with a
-trade-off table; failures documented honestly.
+**Acceptance:** met. Real SmolLM2-360M CPU trade-off table recorded: FP32 `1.35 GiB` (`5.46 tok/s`),
+FP16-CPU `690.2 MiB` (`3.30 tok/s`, identical output), dynamic INT8 `525.5 MiB` (`3.26 tok/s`,
+output drifted). Unavailable CUDA paths and missing `llama.cpp` binary documented honestly.
+Details: `docs/QUANTIZATION.md`.
 
 ### Phase 7 — Backend & Dashboard `[ ]`
 - [ ] FastAPI app skeleton, settings, logging, error handling, Pydantic validation
@@ -384,6 +386,9 @@ Only measured values — never estimated or invented. Include hardware + command
 | 2026-12-19 | Test suite | pytest 9.2.0 | 156 passed in 52.68 s (12 new Phase 4 tests) | `.venv\Scripts\python.exe -m pytest` |
 | 2026-12-19 | Phase 5 checkpoint recompute | `step-000405.pt`, 10 fixed val batches | logged 3.52066 vs recomputed 3.52066 (diff 0.0); ppl 33.806727; 2,271.15 tok/s | `.venv\Scripts\python.exe scripts\track_and_evaluate.py` |
 | 2026-12-19 | Phase 5 MLflow tracking | `mlflow==3.18.2`, SQLite `experiments/mlflow.db` | 2 runs logged (`phase3-gpt5m-shakespeare`, `phase4-smollm2-360m-lora-cpu`); 5/5 tests pass | same + `pytest backend/tests/test_evaluation.py` |
+| 2026-12-19 | Phase 6 FP32 baseline | `SmolLM2-360M`, greedy 20 tok, 8 threads | 1,447,398,651 B state dict; 3.6613 s = 5.46 tok/s | `.venv\Scripts\python.exe scripts\bench_quantization.py --model HuggingFaceTB/SmolLM2-360M --local-files-only` |
+| 2026-12-19 | Phase 6 FP16 CPU | same | 723,756,411 B (-50.0%); 6.0698 s = 3.30 tok/s; identical output | same |
+| 2026-12-19 | Phase 6 dynamic INT8 | same, `torch.ao.quantization` | 551,041,013 B (-61.9%); 6.1341 s = 3.26 tok/s; output drifted | same |
 
 ---
 
@@ -440,6 +445,8 @@ Proof-of-completion entries (test names, outputs, file hashes).
 | 2026-12-19 | P4 | Lint/format clean at phase close | `ruff check .` -> All checks passed; `ruff format --check .` -> 67 files formatted |
 | 2026-12-19 | P5 | Recomputed checkpoint val loss matches logged value exactly | 3.52066 vs 3.52066 (abs diff 0.0), ppl 33.806727 |
 | 2026-12-19 | P5 | MLflow SQLite round-trip and comparison separation verified | `test_registry_logs_and_compares_two_runs`, `test_registry_mlflow_roundtrip` |
+| 2026-12-19 | P6 | Dynamic INT8 reduces size and produces finite output | `test_dynamic_int8_reduces_serialized_size` |
+| 2026-12-19 | P6 | Unavailable techniques and missing GGUF binary handled honestly | `test_unavailable_techniques_report_is_explicit`, `test_gguf_discovery_and_missing_binary_error` |
 
 ---
 
@@ -459,6 +466,8 @@ Proof-of-completion entries (test names, outputs, file hashes).
 | 2026-12-19 | Phase 4: HF cache containment, download/RAM/policy guard, model inspection & smoke test, LoRA target discovery/freeze/save/reload, training loop, base-vs-tuned comparison, CLI scripts, CPU + GPU configs, 12 new tests, `docs/PRETRAINED_AND_LORA.md`, real SmolLM2-360M LoRA CPU run | 156 tests pass, ruff clean (67 files); 361.8M base frozen, 819.2K trainable (0.225899%), loss 5.670248 -> 5.427611, reloaded adapter changed 1/3 greedy outputs | Phase 5: experiment tracking & evaluation |
 | 2026-12-19 | Phase 4 pushed to origin/main | `ed237a5` (feat) + `b693123` (docs) pushed to `origin/main` | Phase 5 |
 | 2026-12-19 | Phase 5: MLflow SQLite tracking, JSON ExperimentRegistry, checkpoint metric recomputation, fixed prompt set & subjective note separation, 5 new tests, `docs/TRACKING_AND_EVALUATION.md` | 5/5 Phase 5 tests pass; recomputed val loss matches logged 3.52066 (diff 0.0); 2 runs logged to MLflow | Phase 6: quantization & optimized inference |
+| 2026-12-19 | Phase 5 pushed to origin/main | `8e3785b` (feat) + `d53abe5` (docs) pushed to `origin/main` | Phase 6 |
+| 2026-12-19 | Phase 6: FP32/FP16/dynamic-INT8 benchmarking, GGUF/llama.cpp wrapper, unavailable techniques report, 3 new tests, `docs/QUANTIZATION.md` | SmolLM2-360M measured: FP32 5.46 tok/s (1.35 GiB), FP16 3.30 tok/s (-50%), INT8 3.26 tok/s (-61.9%, output drift) | Phase 7: backend & dashboard |
 
 ---
 
