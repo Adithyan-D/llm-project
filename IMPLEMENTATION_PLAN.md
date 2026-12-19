@@ -3,8 +3,8 @@
 > Single source of truth for engineering progress. `README.md` will be user-facing;
 > this file is engineering-facing. Update it in the same session as the work is done.
 
-Last updated: 2026-11-18 — **Phase 2 complete and verified**. Current focus: Phase 3
-(pretraining engine).
+Last updated: 2026-12-19 — **Phase 4 complete and verified (local CPU LoRA)**. Current focus: Phase 5
+(experiment tracking & evaluation).
 
 ---
 
@@ -269,18 +269,24 @@ resume reproduced 3.520660 exactly. Samples are word salad, as expected at 5M pa
 and 0.93 epoch; this is stated plainly rather than presented as coherent text.
 Details: `docs/TRAINING.md`.
 
-### Phase 4 — Pretrained Models & LoRA `[ ]`
-- [ ] HF cache config inside `model_registry/hf_cache`
-- [ ] Model selection/download guard (size + disk check before download)
-- [ ] Config inspection, parameter counting, size report, tokenizer load, inference smoke test
-- [ ] Start with SmolLM2-360M and Qwen2.5-0.5B (1.5B via cloud only)
-- [ ] LoRA: target-module discovery, r/alpha/dropout, frozen base, trainable-param report
-- [ ] Train LoRA locally (reduced config) and on free GPU (primary)
-- [ ] Save/reload adapters; base vs tuned side-by-side evaluation
-- [ ] Record execution device/environment per experiment
+### Phase 4 — Pretrained Models & LoRA `[x]`
+- [x] HF cache config inside `model_registry/hf_cache`
+- [x] Model selection/download guard (size + disk check before download)
+- [x] Config inspection, parameter counting, size report, tokenizer load, inference smoke test
+- [x] Start with SmolLM2-360M and Qwen2.5-0.5B (1.5B via cloud only) — SmolLM2-360M downloaded & verified locally; Qwen2.5-0.5B catalogued with GPU template; Qwen2.5-1.5B refused locally by policy guard
+- [x] LoRA: target-module discovery, r/alpha/dropout, frozen base, trainable-param report
+- [x] Train LoRA locally (reduced config); free-GPU config templates committed (`configs/lora/*-gpu.json`, no cloud GPU run executed on this CPU-only machine)
+- [x] Save/reload adapters; base vs tuned side-by-side evaluation
+- [x] Record execution device/environment per experiment
 
-**Acceptance:** real adapter trained, reloaded, and shown to change outputs; trainable
-parameter percentage reported; cloud run exported into `experiments/`.
+**Acceptance:** met locally. `HuggingFaceTB/SmolLM2-360M` (361,821,120 params, 727,051,810 B disk,
+snapshot `f8027fd0eaeea54caa13c31d31b9fdc459c38b49`) downloaded into `model_registry/hf_cache`
+with `HF_HUB_DISABLE_XET=1`, inspected, and smoke-tested (20 tokens in 4.326 s, 4.62 tok/s).
+Reduced CPU LoRA run (`r=4`, `alpha=8`, 6 steps x 128 tokens = 768 tokens in 38.26 s, 20.07 tok/s):
+base frozen (361,821,120 params), trainable 819,200 (**0.225899%**), targets `q_proj,k_proj,v_proj,o_proj`,
+loss `5.670248 -> 5.427611`, adapter `3,310,128 B`. Independent reload + greedy comparison:
+3/3 non-zero logit deltas (`0.788212`, `0.898335`, `0.395697`), 1/3 changed generated text.
+156 tests pass; ruff clean (67 files formatted). Details: `docs/PRETRAINED_AND_LORA.md`.
 
 ### Phase 5 — Experiment Tracking & Evaluation `[ ]`
 - [ ] MLflow (local file store + SQLite) integration from this phase onward
@@ -368,6 +374,11 @@ Only measured values — never estimated or invented. Include hardware + command
 | 2026-11-18 | Resume continuity | step 400 -> 405, schedule horizon kept at 400 | 5,120 tokens in 6.7 s (769 tok/s); val 3.520929 -> 3.520660; repeat run reproduced 3.520660 exactly | `train_gpt.py --resume ...\step-000400.pt --max-steps 405` |
 | 2026-11-18 | Trained-model generation | temperature 0.8, top-k 40, top-p 0.95, no KV cache | 22 tokens @ 30.3 tok/s; 34 tokens @ 31.7 tok/s | same run (report.json `samples`) |
 | 2026-11-18 | Test suite | pytest 9.2.0 | 144 passed (29 training + 29 tokenizer + rest of P0/P1/P2) | `.venv\Scripts\python.exe -m pytest` |
+| 2026-12-19 | SmolLM2-360M inspection | `HuggingFaceTB/SmolLM2-360M`, FP32, CPU | 361,821,120 params; 1,447,284,480 B tensors; 727,051,810 B disk (`model.safetensors`) | `.venv\Scripts\python.exe scripts\inspect_hf_model.py --model HuggingFaceTB/SmolLM2-360M --smoke-test` |
+| 2026-12-19 | SmolLM2-360M smoke test | greedy CPU, prompt `"To be, or not to be:"`, 20 tokens | 4.326 s = 4.62 tok/s | same |
+| 2026-12-19 | SmolLM2-360M LoRA (CPU) | `r=4`, `alpha=8`, 6 steps x 128 tok, `q/k/v/o_proj`, 8 threads | 819,200 trainable (0.225899%); loss 5.670248 -> 5.427611; 768 tok in 38.2625 s (20.07 tok/s); adapter 3,310,128 B | `.venv\Scripts\python.exe scripts\train_lora.py --config configs\lora\smollm2-360m-cpu.json --local-files-only` |
+| 2026-12-19 | LoRA reload comparison | independent reload, 3 prompts, greedy 20 tokens | 3/3 non-zero logit delta (0.788212, 0.898335, 0.395697); 1/3 output changed | same (`experiments/smollm2-360m-lora-cpu/comparison.json`) |
+| 2026-12-19 | Test suite | pytest 9.2.0 | 156 passed in 52.68 s (12 new Phase 4 tests) | `.venv\Scripts\python.exe -m pytest` |
 
 ---
 
@@ -415,6 +426,13 @@ Proof-of-completion entries (test names, outputs, file hashes).
 | 2026-11-18 | P3 | Real loss falls on real tokens and the curve is archived | val 3.9425 -> 3.5209 over 400 steps; `docs/TRAINING.md` §9 |
 | 2026-11-18 | P3 | Resume causes no metric jump and is repeatable | val 3.520929 -> 3.520660 at step 405 (two identical resumes); `docs/TRAINING.md` §9 |
 | 2026-11-18 | P3 | Lint/format clean at phase close | `ruff check .` -> All checks passed; `ruff format --check .` -> 58 files formatted |
+| 2026-12-19 | P4 | HF cache stays inside project; external path rejected | `test_configure_hf_cache_stays_inside_project`, `test_configure_hf_cache_rejects_external_path` |
+| 2026-12-19 | P4 | Cache discovery distinguishes weights vs tokenizer-only | `test_find_cached_models_detects_weights_and_tokenizer_only`, `test_inspect_local_model_dir` |
+| 2026-12-19 | P4 | Download/RAM guard enforces cloud-only, disk, and RAM limits | `test_guard_blocks_cloud_only_model`, `test_guard_blocks_low_disk_and_low_ram`, `test_guard_allows_smollm2_with_headroom` |
+| 2026-12-19 | P4 | Target-module discovery excludes `lm_head`/embeddings | `test_discover_lora_targets_excludes_lm_head` |
+| 2026-12-19 | P4 | LoRA freezes base, persists/reloads, and changes logits offline | `test_lora_apply_save_reload_and_trainable_report`, `test_train_lora_end_to_end_offline` |
+| 2026-12-19 | P4 | Real SmolLM2-360M LoRA trained, reloaded, and verified to change outputs | 819,200 trainable (0.225899%), loss 5.670248 -> 5.427611, 1/3 outputs changed; `docs/PRETRAINED_AND_LORA.md` |
+| 2026-12-19 | P4 | Lint/format clean at phase close | `ruff check .` -> All checks passed; `ruff format --check .` -> 67 files formatted |
 
 ---
 
@@ -431,6 +449,7 @@ Proof-of-completion entries (test names, outputs, file hashes).
 | 2026-11-18 | Phase 2 pushed to origin/main | 39ea566 (feat) + 6e536bd (docs) verified equal to `git ls-remote origin refs/heads/main` | Phase 3 |
 | 2026-11-18 | Phase 3: token-stream cache, packed non-overlapping windows, deterministic epoch sampler, warmup+cosine schedule, AdamW + clipping + accumulation, fixed val loop, atomic checkpoints with cursor/RNG, RAM pre-flight + OOM translation, train/prepare CLIs, config, 29 new tests, docs/TRAINING.md | 144 tests pass, ruff clean; 400 steps on real Tiny Shakespeare tokens: 409,600 tokens in 326.7 s (1,253.7 tok/s), val 3.9425 -> 3.5209, resume 400 -> 405 with no jump | Phase 4: pretrained models + LoRA |
 | 2026-11-18 | Phase 3 pushed to origin/main | `34c2390` (feat) + `2ecb603` (docs) verified equal to `git ls-remote origin refs/heads/main` | Phase 4 |
+| 2026-12-19 | Phase 4: HF cache containment, download/RAM/policy guard, model inspection & smoke test, LoRA target discovery/freeze/save/reload, training loop, base-vs-tuned comparison, CLI scripts, CPU + GPU configs, 12 new tests, `docs/PRETRAINED_AND_LORA.md`, real SmolLM2-360M LoRA CPU run | 156 tests pass, ruff clean (67 files); 361.8M base frozen, 819.2K trainable (0.225899%), loss 5.670248 -> 5.427611, reloaded adapter changed 1/3 greedy outputs | Phase 5: experiment tracking & evaluation |
 
 ---
 

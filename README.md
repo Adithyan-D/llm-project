@@ -5,13 +5,14 @@ from-scratch GPT transformer, pretraining, LoRA fine-tuning, evaluation, quantiz
 CPU inference, FastAPI backend and a React dashboard - built to be reproducible and
 measured, not simulated.
 
-**Status:** Phase 3 complete (dataset pipeline, from-scratch byte-level BPE tokenizer,
+**Status:** Phase 4 complete (dataset pipeline, from-scratch byte-level BPE tokenizer,
 from-scratch GPT transformer, pretraining engine trained on real tokens with
-checkpoint/resume).
+checkpoint/resume, and pretrained HF model inspection + LoRA fine-tuning).
 Implementation plan and progress tracker: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
 Dataset/tokenizer design and measurements: [`docs/DATASET_AND_TOKENIZER.md`](docs/DATASET_AND_TOKENIZER.md).
 Transformer design, tests and CPU benchmarks: [`docs/TRANSFORMER.md`](docs/TRANSFORMER.md).
 Pretraining pipeline, real loss curve and resume proof: [`docs/TRAINING.md`](docs/TRAINING.md).
+Pretrained models, LoRA pipeline and CPU verification: [`docs/PRETRAINED_AND_LORA.md`](docs/PRETRAINED_AND_LORA.md).
 
 ## Why this exists
 
