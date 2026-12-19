@@ -3,8 +3,7 @@
 > Single source of truth for engineering progress. `README.md` will be user-facing;
 > this file is engineering-facing. Update it in the same session as the work is done.
 
-Last updated: 2026-12-19 — **Phase 4 complete and verified (local CPU LoRA)**. Current focus: Phase 5
-(experiment tracking & evaluation).
+Last updated: 2026-12-19 — **Phase 5 complete and verified (MLflow SQLite + checkpoint recomputation)**. Current focus: Phase 6.
 
 ---
 
@@ -288,16 +287,20 @@ loss `5.670248 -> 5.427611`, adapter `3,310,128 B`. Independent reload + greedy 
 3/3 non-zero logit deltas (`0.788212`, `0.898335`, `0.395697`), 1/3 changed generated text.
 156 tests pass; ruff clean (67 files formatted). Details: `docs/PRETRAINED_AND_LORA.md`.
 
-### Phase 5 — Experiment Tracking & Evaluation `[ ]`
-- [ ] MLflow (local file store + SQLite) integration from this phase onward
-- [ ] Run registry: unique IDs, config, dataset/tokenizer versions, env, device, duration
-- [ ] Loss curve storage + comparison data for UI
-- [ ] Metrics: train/val loss, cross-entropy, perplexity, tokens/s, latency, memory
-- [ ] Consistent prompt set + fixed generation params for model comparisons
-- [ ] Explicit separation of quantitative metrics vs subjective quality notes
+### Phase 5 — Experiment Tracking & Evaluation `[x]`
+- [x] MLflow (local file store + SQLite) integration from this phase onward
+- [x] Run registry: unique IDs, config, dataset/tokenizer versions, env, device, duration
+- [x] Loss curve storage + comparison data for UI
+- [x] Metrics: train/val loss, cross-entropy, perplexity, tokens/s, latency, memory
+- [x] Consistent prompt set + fixed generation params for model comparisons
+- [x] Explicit separation of quantitative metrics vs subjective quality notes
 
-**Acceptance:** two distinct runs comparable from stored artifacts; metrics recomputed
-from checkpoints match logged values.
+**Acceptance:** met. MLflow 3.18.2 SQLite store (`experiments/mlflow.db`) + local JSON registry
+(`experiments/registry.json`) track both `phase3-gpt5m-shakespeare` (MLflow ID
+`6258098c0f024496bf369f6c98d2c768`) and `phase4-smollm2-360m-lora-cpu` (MLflow ID
+`6997e8c9dbdd4173aeb855531b090f0f`). Checkpoint recomputation on `step-000405.pt` matched logged
+val loss `3.52066` with **0.0** absolute difference (perplexity `33.806727`, eval `2,271.15 tok/s`).
+5/5 Phase 5 tests pass. Details: `docs/TRACKING_AND_EVALUATION.md`.
 
 ### Phase 6 — Quantization & Optimized Inference `[ ]`
 - [ ] FP32 vs FP16 (where valid) vs dynamic INT8 (`torch.ao.quantization`)
@@ -379,6 +382,8 @@ Only measured values — never estimated or invented. Include hardware + command
 | 2026-12-19 | SmolLM2-360M LoRA (CPU) | `r=4`, `alpha=8`, 6 steps x 128 tok, `q/k/v/o_proj`, 8 threads | 819,200 trainable (0.225899%); loss 5.670248 -> 5.427611; 768 tok in 38.2625 s (20.07 tok/s); adapter 3,310,128 B | `.venv\Scripts\python.exe scripts\train_lora.py --config configs\lora\smollm2-360m-cpu.json --local-files-only` |
 | 2026-12-19 | LoRA reload comparison | independent reload, 3 prompts, greedy 20 tokens | 3/3 non-zero logit delta (0.788212, 0.898335, 0.395697); 1/3 output changed | same (`experiments/smollm2-360m-lora-cpu/comparison.json`) |
 | 2026-12-19 | Test suite | pytest 9.2.0 | 156 passed in 52.68 s (12 new Phase 4 tests) | `.venv\Scripts\python.exe -m pytest` |
+| 2026-12-19 | Phase 5 checkpoint recompute | `step-000405.pt`, 10 fixed val batches | logged 3.52066 vs recomputed 3.52066 (diff 0.0); ppl 33.806727; 2,271.15 tok/s | `.venv\Scripts\python.exe scripts\track_and_evaluate.py` |
+| 2026-12-19 | Phase 5 MLflow tracking | `mlflow==3.18.2`, SQLite `experiments/mlflow.db` | 2 runs logged (`phase3-gpt5m-shakespeare`, `phase4-smollm2-360m-lora-cpu`); 5/5 tests pass | same + `pytest backend/tests/test_evaluation.py` |
 
 ---
 
@@ -433,6 +438,8 @@ Proof-of-completion entries (test names, outputs, file hashes).
 | 2026-12-19 | P4 | LoRA freezes base, persists/reloads, and changes logits offline | `test_lora_apply_save_reload_and_trainable_report`, `test_train_lora_end_to_end_offline` |
 | 2026-12-19 | P4 | Real SmolLM2-360M LoRA trained, reloaded, and verified to change outputs | 819,200 trainable (0.225899%), loss 5.670248 -> 5.427611, 1/3 outputs changed; `docs/PRETRAINED_AND_LORA.md` |
 | 2026-12-19 | P4 | Lint/format clean at phase close | `ruff check .` -> All checks passed; `ruff format --check .` -> 67 files formatted |
+| 2026-12-19 | P5 | Recomputed checkpoint val loss matches logged value exactly | 3.52066 vs 3.52066 (abs diff 0.0), ppl 33.806727 |
+| 2026-12-19 | P5 | MLflow SQLite round-trip and comparison separation verified | `test_registry_logs_and_compares_two_runs`, `test_registry_mlflow_roundtrip` |
 
 ---
 
@@ -451,6 +458,7 @@ Proof-of-completion entries (test names, outputs, file hashes).
 | 2026-11-18 | Phase 3 pushed to origin/main | `34c2390` (feat) + `2ecb603` (docs) verified equal to `git ls-remote origin refs/heads/main` | Phase 4 |
 | 2026-12-19 | Phase 4: HF cache containment, download/RAM/policy guard, model inspection & smoke test, LoRA target discovery/freeze/save/reload, training loop, base-vs-tuned comparison, CLI scripts, CPU + GPU configs, 12 new tests, `docs/PRETRAINED_AND_LORA.md`, real SmolLM2-360M LoRA CPU run | 156 tests pass, ruff clean (67 files); 361.8M base frozen, 819.2K trainable (0.225899%), loss 5.670248 -> 5.427611, reloaded adapter changed 1/3 greedy outputs | Phase 5: experiment tracking & evaluation |
 | 2026-12-19 | Phase 4 pushed to origin/main | `ed237a5` (feat) + `b693123` (docs) pushed to `origin/main` | Phase 5 |
+| 2026-12-19 | Phase 5: MLflow SQLite tracking, JSON ExperimentRegistry, checkpoint metric recomputation, fixed prompt set & subjective note separation, 5 new tests, `docs/TRACKING_AND_EVALUATION.md` | 5/5 Phase 5 tests pass; recomputed val loss matches logged 3.52066 (diff 0.0); 2 runs logged to MLflow | Phase 6: quantization & optimized inference |
 
 ---
 
