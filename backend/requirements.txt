@@ -21,6 +21,13 @@ peft==0.22.0
 accelerate==1.16.0
 safetensors==0.8.0
 
+# Experiment tracking, evaluation & API backend (Phases 5 & 7)
+mlflow==3.18.2
+fastapi==0.168.3
+uvicorn==0.58.0
+sqlalchemy==2.1.10
+psutil==7.2.2
+
 # Dev / test
 pytest==9.2.0
 ruff==0.17.5
