@@ -450,6 +450,7 @@ Proof-of-completion entries (test names, outputs, file hashes).
 | 2026-11-18 | Phase 3: token-stream cache, packed non-overlapping windows, deterministic epoch sampler, warmup+cosine schedule, AdamW + clipping + accumulation, fixed val loop, atomic checkpoints with cursor/RNG, RAM pre-flight + OOM translation, train/prepare CLIs, config, 29 new tests, docs/TRAINING.md | 144 tests pass, ruff clean; 400 steps on real Tiny Shakespeare tokens: 409,600 tokens in 326.7 s (1,253.7 tok/s), val 3.9425 -> 3.5209, resume 400 -> 405 with no jump | Phase 4: pretrained models + LoRA |
 | 2026-11-18 | Phase 3 pushed to origin/main | `34c2390` (feat) + `2ecb603` (docs) verified equal to `git ls-remote origin refs/heads/main` | Phase 4 |
 | 2026-12-19 | Phase 4: HF cache containment, download/RAM/policy guard, model inspection & smoke test, LoRA target discovery/freeze/save/reload, training loop, base-vs-tuned comparison, CLI scripts, CPU + GPU configs, 12 new tests, `docs/PRETRAINED_AND_LORA.md`, real SmolLM2-360M LoRA CPU run | 156 tests pass, ruff clean (67 files); 361.8M base frozen, 819.2K trainable (0.225899%), loss 5.670248 -> 5.427611, reloaded adapter changed 1/3 greedy outputs | Phase 5: experiment tracking & evaluation |
+| 2026-12-19 | Phase 4 pushed to origin/main | `ed237a5` (feat) + `b693123` (docs) pushed to `origin/main` | Phase 5 |
 
 ---
 
