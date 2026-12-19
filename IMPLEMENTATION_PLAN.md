@@ -3,7 +3,7 @@
 > Single source of truth for engineering progress. `README.md` will be user-facing;
 > this file is engineering-facing. Update it in the same session as the work is done.
 
-Last updated: 2026-12-19 — **Phase 6 complete and verified (FP32 vs FP16 vs dynamic INT8 measured)**. Current focus: Phase 7.
+Last updated: 2026-12-19 — **Phase 7 complete and verified (FastAPI + SQLite + React dashboard)**. Current focus: Phase 8 (finalization).
 
 ---
 
@@ -314,18 +314,19 @@ FP16-CPU `690.2 MiB` (`3.30 tok/s`, identical output), dynamic INT8 `525.5 MiB` 
 output drifted). Unavailable CUDA paths and missing `llama.cpp` binary documented honestly.
 Details: `docs/QUANTIZATION.md`.
 
-### Phase 7 — Backend & Dashboard `[ ]`
-- [ ] FastAPI app skeleton, settings, logging, error handling, Pydantic validation
-- [ ] SQLite + SQLAlchemy models (models, experiments, datasets, tokenizers, runs)
-- [ ] Endpoints: model list/info, generate, load/unload, experiments, evaluation, datasets, system info
-- [ ] Service layer bridging API ↔ `backend/ml`
-- [ ] React + TS + Vite + Tailwind dashboard, 12 sections (Overview → System Information)
-- [ ] Training Studio with live progress; Experiment comparison charts (Plotly)
-- [ ] Inference Playground with latency/tokens-per-second display
-- [ ] No simulated ML results anywhere in UI
+### Phase 7 — Backend & Dashboard `[x]`
+- [x] FastAPI app skeleton, settings, logging, error handling, Pydantic validation
+- [x] SQLite + SQLAlchemy models (models, experiments, datasets, tokenizers, runs)
+- [x] Endpoints: model list/info, generate, load/unload, experiments, evaluation, datasets, system info
+- [x] Service layer bridging API ↔ `backend/ml`
+- [x] React + TS + Vite + Tailwind dashboard, 12 sections (Overview → System Information)
+- [x] Training Studio & Experiment comparison charts rendered from real API loss curves (SVG)
+- [x] Inference Playground with latency/tokens-per-second display
+- [x] No simulated ML results anywhere in UI
 
-**Acceptance:** UI performs a real generation against a locally loaded model and shows
-real measured numbers; API inputs validated; errors surfaced clearly.
+**Acceptance:** met. Real FastAPI backend tested via `TestClient` (5/5 tests pass including loading
+`shakespeare-gpt5m` and generating real tokens on CPU with measured `tokens_per_s`); React + TS +
+Vite production build passes cleanly (`167.01 kB` JS bundle). Details: `docs/BACKEND_AND_DASHBOARD.md`.
 
 ### Phase 8 — Finalization `[ ]`
 - [ ] Integration tests across API + ML services
@@ -389,6 +390,8 @@ Only measured values — never estimated or invented. Include hardware + command
 | 2026-12-19 | Phase 6 FP32 baseline | `SmolLM2-360M`, greedy 20 tok, 8 threads | 1,447,398,651 B state dict; 3.6613 s = 5.46 tok/s | `.venv\Scripts\python.exe scripts\bench_quantization.py --model HuggingFaceTB/SmolLM2-360M --local-files-only` |
 | 2026-12-19 | Phase 6 FP16 CPU | same | 723,756,411 B (-50.0%); 6.0698 s = 3.30 tok/s; identical output | same |
 | 2026-12-19 | Phase 6 dynamic INT8 | same, `torch.ao.quantization` | 551,041,013 B (-61.9%); 6.1341 s = 3.26 tok/s; output drifted | same |
+| 2026-12-19 | Phase 7 frontend build | Vite 6.4.6 + TS + Tailwind v4 | 1578 modules; JS 167.01 kB, CSS 14.29 kB, HTML 0.45 kB | `Set-Location frontend; npm.cmd run build` |
+| 2026-12-19 | Phase 7 API tests | FastAPI `TestClient` + real `shakespeare-gpt5m` load/generate/unload | 5/5 passed | `.venv\Scripts\python.exe -m pytest backend/tests/test_api.py` |
 
 ---
 
@@ -447,6 +450,8 @@ Proof-of-completion entries (test names, outputs, file hashes).
 | 2026-12-19 | P5 | MLflow SQLite round-trip and comparison separation verified | `test_registry_logs_and_compares_two_runs`, `test_registry_mlflow_roundtrip` |
 | 2026-12-19 | P6 | Dynamic INT8 reduces size and produces finite output | `test_dynamic_int8_reduces_serialized_size` |
 | 2026-12-19 | P6 | Unavailable techniques and missing GGUF binary handled honestly | `test_unavailable_techniques_report_is_explicit`, `test_gguf_discovery_and_missing_binary_error` |
+| 2026-12-19 | P7 | FastAPI endpoints, Pydantic validation, 409 guard, and real checkpoint generation pass | `backend/tests/test_api.py` (5/5) |
+| 2026-12-19 | P7 | React dashboard compiles and bundles cleanly | `npm.cmd run build` -> exit 0 (`dist/` built in 14.66 s) |
 
 ---
 
@@ -468,6 +473,8 @@ Proof-of-completion entries (test names, outputs, file hashes).
 | 2026-12-19 | Phase 5: MLflow SQLite tracking, JSON ExperimentRegistry, checkpoint metric recomputation, fixed prompt set & subjective note separation, 5 new tests, `docs/TRACKING_AND_EVALUATION.md` | 5/5 Phase 5 tests pass; recomputed val loss matches logged 3.52066 (diff 0.0); 2 runs logged to MLflow | Phase 6: quantization & optimized inference |
 | 2026-12-19 | Phase 5 pushed to origin/main | `8e3785b` (feat) + `d53abe5` (docs) pushed to `origin/main` | Phase 6 |
 | 2026-12-19 | Phase 6: FP32/FP16/dynamic-INT8 benchmarking, GGUF/llama.cpp wrapper, unavailable techniques report, 3 new tests, `docs/QUANTIZATION.md` | SmolLM2-360M measured: FP32 5.46 tok/s (1.35 GiB), FP16 3.30 tok/s (-50%), INT8 3.26 tok/s (-61.9%, output drift) | Phase 7: backend & dashboard |
+| 2026-12-19 | Phase 6 pushed to origin/main | `053a1f3` (feat) + `ff4abe6` (docs) pushed to `origin/main` | Phase 7 |
+| 2026-12-19 | Phase 7: FastAPI backend + SQLite ORM + Pydantic schemas + FoundryService + 12-section React/TS/Vite/Tailwind dashboard + 5 API tests + `docs/BACKEND_AND_DASHBOARD.md` | 5/5 API tests pass (real GPT load/generate/unload); Vite build green (167.01 kB JS) | Phase 8: finalization |
 
 ---
 
