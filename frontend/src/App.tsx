@@ -1,22 +1,12 @@
 import { useEffect, useState } from "react";
 import {
-  Activity,
-  BarChart3,
-  Cpu,
-  Database,
-  FlaskConical,
-  Gauge,
-  Hash,
-  Layers,
-  LayoutDashboard,
-  MessageSquare,
-  Sliders,
-  Sparkles,
+  Activity, ArrowRight, BarChart3, BookOpen, Cpu, Database, FlaskConical,
+  Gauge, Hash, Layers, LayoutDashboard, MessageSquare, Sliders, Sparkles,
 } from "lucide-react";
 import { api, type ExperimentRun, type GenerateResult, type ModelsResponse, type SystemInfo } from "./api";
 
-const SECTIONS = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
+const sections = [
+  { id: "overview", label: "Project Overview", icon: LayoutDashboard },
   { id: "datasets", label: "Datasets", icon: Database },
   { id: "tokenizers", label: "Tokenizers", icon: Hash },
   { id: "architecture", label: "Architecture", icon: Layers },
@@ -29,429 +19,200 @@ const SECTIONS = [
   { id: "playground", label: "Inference Playground", icon: MessageSquare },
   { id: "system", label: "System Information", icon: Cpu },
 ] as const;
+type Section = typeof sections[number]["id"];
 
-type SectionId = (typeof SECTIONS)[number]["id"];
-
-function formatBytes(bytes: number | null | undefined): string {
-  if (bytes == null) return "n/a";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
-  return `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
+function bytes(value: number | null | undefined) {
+  if (value == null) return "n/a";
+  if (value < 1024) return value + " B";
+  if (value < 1024 ** 2) return (value / 1024).toFixed(1) + " KiB";
+  if (value < 1024 ** 3) return (value / 1024 ** 2).toFixed(1) + " MiB";
+  return (value / 1024 ** 3).toFixed(2) + " GiB";
 }
 
 function LossChart({ run }: { run: ExperimentRun }) {
-  const pts = run.loss_curve
-    .map((p) => ({
-      step: p.step,
-      y: p.val_loss ?? p.train_loss ?? p.loss ?? null,
-    }))
-    .filter((p): p is { step: number; y: number } => p.y != null);
-  if (pts.length < 2) return <p className="text-sm text-slate-400">Insufficient loss points recorded.</p>;
-
-  const w = 520;
-  const h = 160;
-  const pad = 28;
-  const minX = Math.min(...pts.map((p) => p.step));
-  const maxX = Math.max(...pts.map((p) => p.step));
-  const minY = Math.min(...pts.map((p) => p.y));
-  const maxY = Math.max(...pts.map((p) => p.y));
-  const scaleX = (x: number) => pad + ((x - minX) / Math.max(1, maxX - minX)) * (w - pad * 2);
-  const scaleY = (y: number) => h - pad - ((y - minY) / Math.max(1e-6, maxY - minY)) * (h - pad * 2);
-  const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${scaleX(p.step).toFixed(1)},${scaleY(p.y).toFixed(1)}`).join(" ");
-
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full max-w-2xl rounded-lg bg-slate-900/70 p-2 border border-slate-800">
-      <path d={d} fill="none" stroke="#38bdf8" strokeWidth="2.5" />
-      {pts.map((p) => (
-        <circle key={p.step} cx={scaleX(p.step)} cy={scaleY(p.y)} r="3" fill="#7dd3fc" />
-      ))}
-      <text x={pad} y={16} fill="#94a3b8" fontSize="10">max {maxY.toFixed(3)}</text>
-      <text x={pad} y={h - 6} fill="#94a3b8" fontSize="10">min {minY.toFixed(3)} · step {minX} → {maxX}</text>
-    </svg>
-  );
+  const points = run.loss_curve.map(p => ({ x: p.step, y: p.val_loss ?? p.train_loss ?? p.loss }))
+    .filter((p): p is { x: number; y: number } => p.y != null);
+  if (points.length < 2) return <p className="muted">Insufficient loss points recorded.</p>;
+  const minX = Math.min(...points.map(p => p.x)), maxX = Math.max(...points.map(p => p.x));
+  const minY = Math.min(...points.map(p => p.y)), maxY = Math.max(...points.map(p => p.y));
+  const x = (v: number) => 42 + (v - minX) / Math.max(1, maxX - minX) * 510;
+  const y = (v: number) => 132 - (v - minY) / Math.max(0.000001, maxY - minY) * 102;
+  return <svg className="loss-chart" viewBox="0 0 580 165" role="img" aria-label="Recorded training loss over steps">
+    {[30, 64, 98, 132].map(v => <line key={v} x1="42" x2="552" y1={v} y2={v} className="chart-grid" />)}
+    <polyline points={points.map(p => x(p.x) + "," + y(p.y)).join(" ")} fill="none" className="chart-line" />
+    {points.map(p => <circle key={p.x} cx={x(p.x)} cy={y(p.y)} r="3" className="chart-dot" />)}
+    <text x="42" y="18">Max {maxY.toFixed(3)}</text>
+    <text x="42" y="154">Min {minY.toFixed(3)} · Steps {minX}–{maxX}</text>
+  </svg>;
 }
 
 export default function App() {
-  const [section, setSection] = useState<SectionId>("overview");
+  const [section, setSection] = useState<Section>("overview");
   const [system, setSystem] = useState<SystemInfo | null>(null);
   const [models, setModels] = useState<ModelsResponse | null>(null);
-  const [datasets, setDatasets] = useState<Array<{ name: string; path: string; size_bytes: number; meta: Record<string, unknown> }>>([]);
-  const [tokenizers, setTokenizers] = useState<Array<{ name: string; path: string; vocab_size: number | null; report: Record<string, unknown> }>>([]);
-  const [experiments, setExperiments] = useState<{ runs: ExperimentRun[]; count: number; mlflow_db_exists: boolean } | null>(null);
+  const [datasets, setDatasets] = useState<Awaited<ReturnType<typeof api.datasets>>>([]);
+  const [tokenizers, setTokenizers] = useState<Awaited<ReturnType<typeof api.tokenizers>>>([]);
+  const [experiments, setExperiments] = useState<Awaited<ReturnType<typeof api.experiments>> | null>(null);
   const [evaluation, setEvaluation] = useState<Awaited<ReturnType<typeof api.evaluation>> | null>(null);
   const [error, setError] = useState<string | null>(null);
-
+  const [busy, setBusy] = useState(false);
   const [prompt, setPrompt] = useState("To be, or not to be:");
   const [maxNewTokens, setMaxNewTokens] = useState(20);
-  const [temperature, setTemperature] = useState(0.0);
-  const [genResult, setGenResult] = useState<GenerateResult | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [temperature, setTemperature] = useState(0);
+  const [result, setResult] = useState<GenerateResult | null>(null);
 
   async function refresh() {
     try {
       setError(null);
       const [sys, mod, ds, tok, exp, ev] = await Promise.all([
-        api.system(),
-        api.models(),
-        api.datasets(),
-        api.tokenizers(),
-        api.experiments(),
-        api.evaluation(),
+        api.system(), api.models(), api.datasets(), api.tokenizers(), api.experiments(), api.evaluation(),
       ]);
-      setSystem(sys);
-      setModels(mod);
-      setDatasets(ds);
-      setTokenizers(tok);
-      setExperiments(exp);
-      setEvaluation(ev);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
+      setSystem(sys); setModels(mod); setDatasets(ds); setTokenizers(tok); setExperiments(exp); setEvaluation(ev);
+    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
   }
+  useEffect(() => { void refresh(); }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, []);
-
-  async function handleLoad(model_id: string, source: "hf" | "gpt_checkpoint", adapter_path?: string) {
-    setBusy(true);
-    setError(null);
+  async function load(id: string, source: "hf" | "gpt_checkpoint", adapter?: string, openDemo = false) {
+    setBusy(true); setError(null); setResult(null);
     try {
-      await api.loadModel({ model_id, source, adapter_path: adapter_path ?? null });
+      await api.loadModel({ model_id: id, source, adapter_path: adapter });
       await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+      if (openDemo) setSection("playground");
+    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    finally { setBusy(false); }
   }
-
-  async function handleUnload() {
+  async function unload() {
     setBusy(true);
-    setError(null);
-    try {
-      await api.unloadModel();
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    try { await api.unloadModel(); setResult(null); await refresh(); }
+    catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    finally { setBusy(false); }
+  }
+  async function generate() {
+    setBusy(true); setError(null); setResult(null);
+    try { setResult(await api.generate({ prompt, max_new_tokens: maxNewTokens, temperature, top_k: 40, seed: 42 })); }
+    catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    finally { setBusy(false); }
   }
 
-  async function handleGenerate() {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api.generate({ prompt, max_new_tokens: maxNewTokens, temperature, top_k: 40, seed: 42 });
-      setGenResult(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const pipeline: { title: string; description: string; page: Section; icon: typeof Database }[] = [
+    { title: "Prepare data", description: "Clean text and split it into training and validation sets.", page: "datasets", icon: Database },
+    { title: "Tokenize", description: "Turn text into token IDs with a byte-level BPE tokenizer.", page: "tokenizers", icon: Hash },
+    { title: "Train a model", description: "Build and train a small GPT-style transformer from scratch.", page: "experiments", icon: Layers },
+    { title: "Evaluate & serve", description: "Compare recorded results and generate text locally.", page: "playground", icon: MessageSquare },
+  ];
 
-  return (
-    <div className="min-h-screen flex bg-slate-950 text-slate-100">
-      <aside className="w-64 shrink-0 border-r border-slate-800 bg-slate-900/60 p-4 flex flex-col gap-1">
-        <div className="px-3 py-2 mb-3 border-b border-slate-800">
-          <h1 className="text-lg font-bold tracking-tight text-sky-400">LLM Foundry</h1>
-          <p className="text-xs text-slate-400">Measured local LLM platform</p>
-        </div>
-        {SECTIONS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setSection(id)}
-            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition text-left ${
-              section === id
-                ? "bg-sky-500/20 text-sky-300 border border-sky-500/30"
-                : "text-slate-300 hover:bg-slate-800/70 border border-transparent"
-            }`}
-          >
-            <Icon className="w-4 h-4 shrink-0" />
-            <span>{label}</span>
-          </button>
-        ))}
-      </aside>
-
-      <main className="flex-1 p-8 overflow-y-auto space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-2xl font-semibold">{SECTIONS.find((s) => s.id === section)?.label}</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              All values read live from the FastAPI backend — no simulated results.
-            </p>
-          </div>
-          <button
-            onClick={() => void refresh()}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium border border-slate-700"
-          >
-            Refresh
-          </button>
-        </div>
-
-        {error && (
-          <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">
-            {error}
-          </div>
-        )}
-
-        {section === "overview" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              { label: "Loaded Model", value: models?.loaded_model ?? "None" },
-              { label: "Datasets", value: String(datasets.length) },
-              { label: "Tracked Runs", value: String(experiments?.count ?? 0) },
-              { label: "Free Disk", value: formatBytes(system?.free_disk_bytes) },
-              { label: "HF Cached Models", value: String(models?.hf_cached_models.filter((m) => m.has_weights).length ?? 0) },
-              { label: "GPT Checkpoints", value: String(models?.gpt_checkpoints.length ?? 0) },
-              { label: "LoRA Adapters", value: String(models?.lora_adapters.length ?? 0) },
-              { label: "MLflow SQLite", value: experiments?.mlflow_db_exists ? "Active" : "Missing" },
-            ].map((card) => (
-              <div key={card.label} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-                <p className="text-xs text-slate-400">{card.label}</p>
-                <p className="text-xl font-semibold mt-1 text-slate-100 break-all">{card.value}</p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {section === "datasets" && (
-          <div className="space-y-3">
-            {datasets.map((d) => (
-              <div key={d.name} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-                <div className="flex justify-between">
-                  <span className="font-semibold text-sky-300">{d.name}</span>
-                  <span className="text-xs text-slate-400">{formatBytes(d.size_bytes)}</span>
-                </div>
-                <p className="text-xs text-slate-400 mt-1">{d.path}</p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {section === "tokenizers" && (
-          <div className="space-y-3">
-            {tokenizers.map((t) => (
-              <div key={t.name} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-                <div className="flex justify-between">
-                  <span className="font-semibold text-sky-300">{t.name}</span>
-                  <span className="text-xs text-slate-400">vocab: {t.vocab_size ?? "n/a"}</span>
-                </div>
-                <p className="text-xs text-slate-400 mt-1">{t.path}</p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {section === "architecture" && (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5 space-y-2 text-sm text-slate-300">
-            <p><strong>From-scratch GPT:</strong> Pre-LN decoder, learned positional embeddings, causal SDPA (opt-in fused), tied LM head.</p>
-            <p><strong>Models verified:</strong> <code>nano-2m</code> (2,001,216 params) and <code>tiny-5m</code> (5,034,240 params).</p>
-            <p><strong>Pretrained baseline:</strong> <code>HuggingFaceTB/SmolLM2-360M</code> (361,821,120 params, LlamaForCausalLM).</p>
-          </div>
-        )}
-
-        {(section === "training" || section === "experiments") && (
-          <div className="space-y-5">
-            {(experiments?.runs ?? []).map((run) => (
-              <div key={run.run_id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-5 space-y-3">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold text-sky-300">{run.name}</h3>
-                    <p className="text-xs text-slate-400">
-                      {run.run_id} · {run.model_type} · {run.device} · {run.duration_s.toFixed(2)}s
-                      {run.mlflow_run_id ? ` · MLflow ${run.mlflow_run_id.slice(0, 8)}` : ""}
-                    </p>
-                  </div>
-                </div>
-                <LossChart run={run} />
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(run.metrics).map(([k, v]) => (
-                    <span key={k} className="px-2.5 py-1 rounded-md bg-slate-800 text-xs text-slate-200">
-                      {k}: <strong>{typeof v === "number" ? v.toFixed(4) : String(v)}</strong>
-                    </span>
-                  ))}
-                </div>
-                {run.subjective_notes?.summary && (
-                  <p className="text-xs text-amber-300/90 border-t border-slate-800 pt-2">
-                    Subjective note (separate from metrics): {run.subjective_notes.summary}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {section === "models" && models && (
-          <div className="space-y-5">
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-slate-300">Loaded: <strong>{models.loaded_model ?? "None"}</strong></span>
-              {models.loaded_model && (
-                <button disabled={busy} onClick={() => void handleUnload()} className="px-3 py-1 rounded bg-rose-600/80 hover:bg-rose-600 text-xs">
-                  Unload
-                </button>
-              )}
-            </div>
-            <div className="grid gap-3">
-              {models.gpt_checkpoints.map((c) => (
-                <div key={c.model_id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex justify-between items-center">
-                  <div>
-                    <p className="font-semibold text-sky-300">{c.model_id}</p>
-                    <p className="text-xs text-slate-400">From-scratch GPT checkpoint · {formatBytes(c.size_bytes)}</p>
-                  </div>
-                  <button disabled={busy} onClick={() => void handleLoad(c.model_id, "gpt_checkpoint")} className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-xs font-medium">
-                    Load
-                  </button>
-                </div>
-              ))}
-              {models.hf_cached_models.map((m) => (
-                <div key={m.repo_id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex justify-between items-center">
-                  <div>
-                    <p className="font-semibold text-sky-300">{m.repo_id}</p>
-                    <p className="text-xs text-slate-400">
-                      HF cache · {formatBytes(m.total_bytes)} · {m.has_weights ? "weights ready" : "tokenizer only"}
-                    </p>
-                  </div>
-                  {m.has_weights && (
-                    <button disabled={busy} onClick={() => void handleLoad(m.repo_id, "hf")} className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-xs font-medium">
-                      Load
-                    </button>
-                  )}
-                </div>
-              ))}
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><div className="brand-mark"><BookOpen size={22} /></div>
+        <div><strong>LLM Foundry</strong><span>Local AI workspace</span></div></div>
+      <div className="nav-caption">Workspace</div>
+      <nav aria-label="Workspace navigation">
+        {sections.map(({ id, label, icon: Icon }) => <button key={id} className={section === id ? "nav-item selected" : "nav-item"}
+          aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>
+          <Icon size={17} strokeWidth={1.8} /><span>{label}</span>
+        </button>)}
+      </nav>
+      <div className="sidebar-note"><span className="status-dot" />{system ? "Backend connected" : "Connecting to backend"}</div>
+    </aside>
+    <main className="main-content">
+      <header className="page-header"><div><div className="eyebrow">LLM Foundry / Workspace</div>
+        <h1>{sections.find(s => s.id === section)?.label}</h1></div>
+        <button className="button secondary" onClick={() => void refresh()}>Refresh data</button>
+      </header>
+      {error && <div className="notice error" role="alert">{error}</div>}
+      {section === "overview" && <div className="page-stack">
+        <section className="hero">
+          <div className="hero-copy"><div className="eyebrow">Project introduction</div>
+            <h2>From raw text to a working language model.</h2>
+            <p>LLM Foundry is a local-first platform for building, training, evaluating and running language models. Explore the work behind the models, then try generating text yourself.</p>
+            <div className="actions">
+              <button className="button primary" onClick={() => setSection("playground")}>Open live demo <ArrowRight size={16} /></button>
+              <button className="button secondary" onClick={() => setSection("experiments")}>View training results</button>
             </div>
           </div>
-        )}
-
-        {section === "lora" && (
-          <div className="space-y-4">
-            {(models?.lora_adapters ?? []).map((a) => (
-              <div key={a.name} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 flex justify-between items-center">
-                <div>
-                  <p className="font-semibold text-sky-300">{a.name}</p>
-                  <p className="text-xs text-slate-400">
-                    Base: {a.base_model ?? "unknown"} · Trainable: {a.trainable_pct ?? "n/a"}% · {formatBytes(a.size_bytes)}
-                  </p>
-                </div>
-                {a.base_model && (
-                  <button disabled={busy} onClick={() => void handleLoad(a.base_model!, "hf", a.path)} className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-medium">
-                    Load Base + Adapter
-                  </button>
-                )}
-              </div>
-            ))}
-            {evaluation?.lora_comparison && (
-              <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-slate-200">Base vs LoRA-Tuned Comparison</h3>
-                {evaluation.lora_comparison.comparisons.map((c) => (
-                  <div key={c.prompt} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-xs space-y-1.5">
-                    <p className="font-semibold text-slate-100">Prompt: {c.prompt} · changed: {String(c.output_changed)} · max logit Δ: {c.max_logit_delta}</p>
-                    <p className="text-slate-400"><strong>Base:</strong> {c.base_completion}</p>
-                    <p className="text-emerald-300"><strong>Tuned:</strong> {c.tuned_completion}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {section === "evaluation" && (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
-            <pre className="text-xs text-slate-300 overflow-x-auto">{JSON.stringify(evaluation?.phase5_comparison ?? {}, null, 2)}</pre>
-          </div>
-        )}
-
-        {section === "quantization" && (
-          <div className="space-y-4">
-            <div className="overflow-x-auto rounded-xl border border-slate-800">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-900 text-xs text-slate-400">
-                  <tr>
-                    <th className="p-3">Config</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">State Dict</th>
-                    <th className="p-3">Latency (s)</th>
-                    <th className="p-3">tok/s</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(evaluation?.phase6_quantization?.benchmarks ?? []).map((b) => (
-                    <tr key={b.label} className="border-t border-slate-800">
-                      <td className="p-3 font-medium">{b.label}</td>
-                      <td className="p-3">{b.available ? "OK" : `Unavailable: ${b.error ?? ""}`}</td>
-                      <td className="p-3">{formatBytes(b.state_dict_bytes)}</td>
-                      <td className="p-3">{b.latency_s ?? "n/a"}</td>
-                      <td className="p-3">{b.tokens_per_s ?? "n/a"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold">Unavailable / Optional Techniques</h3>
-              {(evaluation?.phase6_quantization?.unavailable_techniques ?? system?.unavailable_techniques ?? []).map((u) => (
-                <div key={u.technique} className="rounded-lg border border-slate-800 bg-slate-900/40 p-3 text-xs">
-                  <strong>{u.technique}</strong> ({u.status}): <span className="text-slate-400">{u.reason}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {section === "playground" && (
-          <div className="space-y-4 max-w-3xl">
-            <p className="text-xs text-slate-400">
-              Active model: <strong className="text-sky-300">{models?.loaded_model ?? "None — load one in Models & Registry"}</strong>
-            </p>
-            <textarea
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              rows={3}
-              className="w-full rounded-lg bg-slate-900 border border-slate-700 p-3 text-sm"
-            />
-            <div className="flex flex-wrap gap-4 items-center text-xs">
-              <label className="flex items-center gap-2">
-                Max new tokens:
-                <input type="number" min={1} max={128} value={maxNewTokens} onChange={(e) => setMaxNewTokens(Number(e.target.value))} className="w-20 rounded bg-slate-900 border border-slate-700 px-2 py-1" />
-              </label>
-              <label className="flex items-center gap-2">
-                Temperature:
-                <input type="number" min={0} max={2} step={0.1} value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} className="w-20 rounded bg-slate-900 border border-slate-700 px-2 py-1" />
-              </label>
-              <button disabled={busy} onClick={() => void handleGenerate()} className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 font-medium text-sm">
-                {busy ? "Generating..." : "Generate"}
-              </button>
-            </div>
-            {genResult && (
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
-                <div className="flex gap-4 text-xs text-sky-300">
-                  <span>{genResult.generated_tokens} tokens</span>
-                  <span>{genResult.elapsed_s}s</span>
-                  <span>{genResult.tokens_per_s} tok/s</span>
-                  <span>device: {genResult.device}</span>
-                </div>
-                <pre className="whitespace-pre-wrap text-sm text-slate-100">{genResult.full_text}</pre>
-              </div>
-            )}
-          </div>
-        )}
-
-        {section === "system" && system && (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5 text-sm space-y-1.5">
-            <p><strong>Platform:</strong> {system.platform}</p>
-            <p><strong>Python:</strong> {system.python_version}</p>
-            <p><strong>PyTorch:</strong> {system.torch_version} (CUDA: {String(system.cuda_available)})</p>
-            <p><strong>CPU / Torch Threads:</strong> {system.cpu_count} / {system.torch_num_threads}</p>
-            <p><strong>Available RAM:</strong> {formatBytes(system.available_ram_bytes)}</p>
-            <p><strong>Process RSS:</strong> {formatBytes(system.process_rss_bytes)}</p>
-            <p><strong>Free Disk:</strong> {formatBytes(system.free_disk_bytes)}</p>
-            <p><strong>Project Root:</strong> <code>{system.project_root}</code></p>
-          </div>
-        )}
-      </main>
-    </div>
-  );
+          <div className="hero-art" aria-hidden="true"><div className="art-ring ring-one" /><div className="art-ring ring-two" /><div className="art-ring ring-three" /><div className="art-center"><Layers size={35} /></div></div>
+        </section>
+        <section><div className="section-heading"><div className="eyebrow">How it works</div><h2>The model lifecycle</h2></div>
+          <div className="pipeline">{pipeline.map(({ title, description, page, icon: Icon }, i) => <button className="step-card" key={title} onClick={() => setSection(page)}>
+            <div className="step-top"><span className="step-icon"><Icon size={20} /></span><span className="step-number">0{i + 1}</span></div>
+            <h3>{title}</h3><p>{description}</p><span className="step-link">Explore <ArrowRight size={14} /></span>
+          </button>)}</div>
+        </section>
+        <section><div className="section-heading"><div className="eyebrow">Local workspace</div><h2>Project at a glance</h2></div>
+          <div className="stats-grid">{[
+            ["Datasets", datasets.length], ["Tracked runs", experiments?.count ?? 0],
+            ["GPT checkpoints", models?.gpt_checkpoints.length ?? 0], ["LoRA adapters", models?.lora_adapters.length ?? 0],
+          ].map(([label, value]) => <div className="stat-card" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+        </section>
+        <section className="demo-callout"><div><div className="eyebrow">Recruiter walkthrough</div><h2>See text generation in action</h2>
+          <p>Open the Inference Playground, load the cached SmolLM2 model and generate a completion. The result includes elapsed time and tokens per second.</p></div>
+          <button className="button primary" onClick={() => setSection("playground")}>Go to playground <ArrowRight size={16} /></button>
+        </section>
+      </div>}
+      {section === "datasets" && <div className="page-stack"><p className="intro">Processed text collections available for training and validation.</p>
+        {datasets.map(d => <article className="panel" key={d.name}><h2>{d.name}</h2><p className="muted">{bytes(d.size_bytes)}</p><p className="path">{d.path}</p></article>)}</div>}
+      {section === "tokenizers" && <div className="page-stack"><p className="intro">Tokenizers convert text into numerical IDs that a model can process.</p>
+        {tokenizers.map(t => <article className="panel" key={t.name}><h2>{t.name}</h2><p className="muted">Vocabulary size · {t.vocab_size ?? "n/a"}</p><p className="path">{t.path}</p></article>)}</div>}
+      {section === "architecture" && <div className="page-stack"><p className="intro">The project includes a small GPT decoder built from scratch and a separate pretrained model baseline.</p>
+        <article className="panel"><h2>From-scratch GPT</h2><p>Pre-LayerNorm decoder with learned positional embeddings, causal attention and a tied language-model head.</p>
+          <p className="muted">Verified configurations · nano-2m (2,001,216 parameters) and tiny-5m (5,034,240 parameters).</p></article>
+        <article className="panel"><h2>Pretrained baseline</h2><p>HuggingFaceTB/SmolLM2-360M · 361,821,120 parameters. Used for local inference and LoRA experiments.</p></article></div>}
+      {(section === "training" || section === "experiments") && <div className="page-stack">
+        <p className="intro">Recorded training runs and their measured loss curves. Lower validation loss indicates better next-token predictions on the validation data.</p>
+        {(experiments?.runs ?? []).map(run => <article className="panel" key={run.run_id}><h2>{run.name}</h2>
+          <p className="muted">{run.model_type} · {run.device} · {run.duration_s.toFixed(2)}s {run.mlflow_run_id && "· MLflow tracked"}</p>
+          <LossChart run={run} /><div className="metrics">{Object.entries(run.metrics).map(([key, value]) => <span key={key}>{key} <b>{typeof value === "number" ? value.toFixed(4) : String(value)}</b></span>)}</div>
+          {run.subjective_notes?.summary && <p className="note">{run.subjective_notes.summary}</p>}</article>)}</div>}
+      {section === "models" && <div className="page-stack"><p className="intro">Load a local checkpoint or cached pretrained model for text generation.</p>
+        <div className="notice">Loaded model · <b>{models?.loaded_model ?? "None"}</b> {models?.loaded_model && <button className="button secondary" disabled={busy} onClick={() => void unload()}>Unload</button>}</div>
+        {(models?.gpt_checkpoints ?? []).map(c => <article className="panel row-panel" key={c.model_id}><div><h2>{c.model_id}</h2><p className="muted">From-scratch GPT · {bytes(c.size_bytes)}</p></div>
+          <button className="button primary" disabled={busy} onClick={() => void load(c.model_id, "gpt_checkpoint")}>Load</button></article>)}
+        {(models?.hf_cached_models ?? []).map(m => <article className="panel row-panel" key={m.repo_id}><div><h2>{m.repo_id}</h2><p className="muted">HF cache · {bytes(m.total_bytes)} · {m.has_weights ? "Weights ready" : "Tokenizer only"}</p></div>
+          {m.has_weights && <button className="button primary" disabled={busy} onClick={() => void load(m.repo_id, "hf")}>Load</button>}</article>)}</div>}
+      {section === "lora" && <div className="page-stack"><p className="intro">LoRA trains small adapter weights while keeping the base model frozen.</p>
+        {(models?.lora_adapters ?? []).map(a => <article className="panel row-panel" key={a.name}><div><h2>{a.name}</h2>
+          <p className="muted">Base · {a.base_model ?? "unknown"} · Trainable · {a.trainable_pct ?? "n/a"}% · {bytes(a.size_bytes)}</p></div>
+          {a.base_model && <button className="button primary" disabled={busy} onClick={() => void load(a.base_model!, "hf", a.path)}>Load adapter</button>}</article>)}
+        <h2>Base vs tuned output</h2>{evaluation?.lora_comparison?.comparisons.map(c => <article className="panel" key={c.prompt}>
+          <h3>{c.prompt}</h3><p className="muted">Output changed · {String(c.output_changed)} · Max logit delta · {c.max_logit_delta}</p>
+          <p><b>Base</b> · {c.base_completion}</p><p><b>Tuned</b> · {c.tuned_completion}</p></article>)}</div>}
+      {section === "evaluation" && <div className="page-stack"><p className="intro">Recorded evaluation results and checkpoint comparisons.</p>
+        <article className="panel"><pre className="data-output">{JSON.stringify(evaluation?.phase5_comparison ?? {}, null, 2)}</pre></article></div>}
+      {section === "quantization" && <div className="page-stack"><p className="intro">Compare model size and inference speed at different numerical precisions on CPU.</p>
+        <div className="panel table-wrap"><table><thead><tr><th>Config</th><th>Status</th><th>Size</th><th>Latency (s)</th><th>Tokens/s</th></tr></thead><tbody>
+          {(evaluation?.phase6_quantization?.benchmarks ?? []).map(b => <tr key={b.label}><td>{b.label}</td><td>{b.available ? "OK" : b.error ?? "Unavailable"}</td>
+            <td>{bytes(b.state_dict_bytes)}</td><td>{b.latency_s ?? "n/a"}</td><td>{b.tokens_per_s ?? "n/a"}</td></tr>)}</tbody></table></div>
+        <h2>Optional techniques</h2>{(evaluation?.phase6_quantization?.unavailable_techniques ?? system?.unavailable_techniques ?? []).map(u =>
+          <article className="panel" key={u.technique}><h3>{u.technique}</h3><p className="muted">{u.status} · {u.reason}</p></article>)}</div>}
+      {section === "playground" && <div className="page-stack demo-page">
+        <p className="intro">Generate a completion using a model loaded on this machine. A token is a piece of text processed by the model.</p>
+        <article className="panel"><div className="eyebrow">Step 1</div><h2>Choose a model</h2>
+          <p className="muted">Active model · <b>{models?.loaded_model ?? "None"}</b></p>
+          <div className="actions">
+            {models?.hf_cached_models.filter(m => m.has_weights).map(m => <button key={m.repo_id} className="button primary" disabled={busy}
+              onClick={() => void load(m.repo_id, "hf")}>{busy ? "Working…" : "Load " + m.repo_id.split("/").pop()}</button>)}
+            <button className="button secondary" onClick={() => setSection("models")}>Model registry</button>
+          </div></article>
+        <article className="panel"><div className="eyebrow">Step 2</div><h2>Write a prompt</h2>
+          <label className="field-label" htmlFor="prompt">Text to continue</label>
+          <textarea id="prompt" value={prompt} onChange={e => setPrompt(e.target.value)} rows={4} />
+          <div className="fields"><label>Max new tokens<input type="number" min={1} max={128} value={maxNewTokens} onChange={e => setMaxNewTokens(Number(e.target.value))} /></label>
+            <label>Temperature<input type="number" min={0} max={2} step={0.1} value={temperature} onChange={e => setTemperature(Number(e.target.value))} /></label></div>
+          <button className="button primary" disabled={busy || !models?.loaded_model || !prompt.trim() || maxNewTokens < 1 || maxNewTokens > 128}
+            onClick={() => void generate()}>{busy ? "Generating…" : "Generate text"} <ArrowRight size={16} /></button>
+          {!models?.loaded_model && <p className="muted">Load a model above to enable generation.</p>}
+        </article>
+        {result && <article className="panel output-panel" aria-live="polite"><div className="eyebrow">Step 3</div><h2>Generated text</h2>
+          <div className="metrics"><span>{result.generated_tokens} tokens</span><span>{result.elapsed_s}s</span><span>{result.tokens_per_s} tok/s</span><span>{result.device}</span></div>
+          <pre className="generated-text">{result.full_text}</pre></article>}
+      </div>}
+      {section === "system" && system && <article className="panel"><h2>Runtime details</h2><div className="details-grid">
+        {Object.entries({ Platform: system.platform, Python: system.python_version, PyTorch: system.torch_version,
+          CUDA: String(system.cuda_available), "CPU cores": system.cpu_count, "Torch threads": system.torch_num_threads,
+          "Available RAM": bytes(system.available_ram_bytes), "Process RSS": bytes(system.process_rss_bytes),
+          "Free disk": bytes(system.free_disk_bytes), "Project root": system.project_root
+        }).map(([key, value]) => <div key={key}><span>{key}</span><b>{value}</b></div>)}</div></article>}
+    </main>
+  </div>;
 }
+
